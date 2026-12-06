@@ -1,0 +1,1260 @@
+{
+  "name": "Заявки онлайн-школы",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        288,
+        528
+      ],
+      "id": "4fb7cad8-e522-41f6-be2e-c1349b4bf10c",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "formTitle": "Заявка на курс",
+        "formDescription": "Заполните все поля",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Ваше имя",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Номер телефона",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Курс",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "математика"
+                  },
+                  {
+                    "option": "физика"
+                  },
+                  {
+                    "option": "химия"
+                  },
+                  {
+                    "option": "информатика"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        96,
+        544
+      ],
+      "id": "82894c07-99d9-4c3a-984f-6b6d0f1d30ae",
+      "name": "Заявка с сайта",
+      "webhookId": "46141402-82c2-422b-97ed-491f96bbc2a9"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        112,
+        96
+      ],
+      "id": "7f607820-f42c-4e25-8864-c75815910b5c",
+      "name": "Заявка в Telegram",
+      "webhookId": "7aa6ee5e-b208-49f2-90e1-997d68154f4d",
+      "credentials": {
+        "telegramApi": {
+          "id": "vkkcASCAVqEkGu1s",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "25158c7f-a60e-41d9-84dd-8d28cae0e677",
+              "name": "name",
+              "value": "={{ $json.name || $json['Ваше имя'] || 'Без имени' }}",
+              "type": "string"
+            },
+            {
+              "id": "25b11d0b-8036-468a-87cc-66aa8ebef27c",
+              "name": "phone",
+              "value": "={{\n(() => {\n  let phone = String($json['Номер телефона'] || '')\n    .replace(/\\D/g, '');\n\n  if (phone.length === 10) {\n    phone = '7' + phone;\n  } else if (phone.length === 11 && phone.startsWith('8')) {\n    phone = '7' + phone.slice(1);\n  }\n\n  return phone;\n})()\n}}",
+              "type": "string"
+            },
+            {
+              "id": "980b0341-1229-4e2f-a002-739d0a1607b6",
+              "name": "course",
+              "value": "={{ $json.course || $json['Курс'] }}",
+              "type": "string"
+            },
+            {
+              "id": "8eef765f-436a-48d3-8016-c8092b4217e3",
+              "name": "telegram_chat_id",
+              "value": "={{ String($json.telegram_chat_id || '') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        528
+      ],
+      "id": "4826cb8f-b294-455a-9012-600f05f7e3c2",
+      "name": "Формируем данные"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://irinaermolaeva76521.amocrm.ru/api/v4/leads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "amocrmOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify([\n  {\n    name: 'Заявка — ' + ($('Формируем данные').first().json.course || 'без курса'),\n    custom_fields_values: (() => {\n      const fields = $('Получаем варианты курса').first().json.body._embedded?.custom_fields || [];\n      const courseField = fields.find(f => f.name === 'Курс');\n      if (!courseField) return [];\n\n      const map = Object.fromEntries(\n        (courseField.enums || []).map(e => [String(e.value).toLowerCase(), e.id])\n      );\n\n      const course = String($('Формируем данные').first().json.course || '').trim().toLowerCase();\n      const enumId = map[course];\n\n      return enumId\n        ? [{ field_id: courseField.id, values: [{ enum_id: enumId }] }]\n        : [];\n    })(),\n    _embedded: {\n      contacts: [{\n        id: (() => {\n          try {\n            if ($('Создаем контакт').isExecuted) {\n              return $('Создаем контакт').first().json.body._embedded.contacts[0].id;\n            }\n          } catch (e) {}\n          return $('Проверяем курс').first().json.contactId;\n        })()\n      }]\n    }\n  }\n]) }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        720
+      ],
+      "id": "2096b07b-bca5-4dfa-9422-c242a5043cb6",
+      "name": "Создаем сделку",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.proxyapi.ru/openai/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "gpt-4o"
+            },
+            {
+              "name": "=input",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "name": "instructions",
+              "value": "=Ты — интеллектуальный помощник онлайн-школы. Твоя задача — определить, какой учебный курс интересует клиента, по тексту его сообщения.\n\nДоступные курсы:\n- математика\n- физика\n- химия\n- информатика\n\nПравила работы:\n\n1. Внимательно прочитай сообщение клиента.\n2. Определи, какой из перечисленных курсов он хочет изучать.\n3. Учитывай синонимы, разговорные выражения, сокращения, падежи, опечатки и ошибки в написании.\n4. Если клиент явно называет несколько курсов, выбери первый упомянутый.\n5. Если название курса можно однозначно сопоставить с одним из доступных вариантов, верни его точное название из списка в нижнем регистре.\n6. Если клиент не упоминает курс или его невозможно однозначно определить, верни пустую строку.\n\nПримеры:\n- «Хочу подтянуть математику» → «математика»\n- «Нужны занятия по химии» → «химия»\n- «Интересует информатика» → «информатика»\n- «Хочу заниматься физикой» → «физика»\n- «Мне нужна алгебра» → «математика»\n- «Хочу подготовиться к экзамену по химии» → «химия»\n- «Здравствуйте, хочу записаться на занятия» → \"\"\n\nФормат ответа:\n\nВерни ТОЛЬКО валидный JSON, без пояснений, комментариев, Markdown и дополнительных текстов.\n\nСтрого соблюдай структуру:\n\n{\n  \"course\": \"название курса\"\n}\n\nЕсли курс не определён:\n\n{\n  \"course\": \"\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        272,
+        96
+      ],
+      "id": "53b11952-8794-4c15-97ef-d981ed7f3997",
+      "name": "Извлекаем Курс",
+      "credentials": {
+        "openAiApi": {
+          "id": "UFeEnMxcbOgVRIxE",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://irinaermolaeva76521.amocrm.ru/api/v4/contacts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "amocrmOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify([\n  {\n    name: $('Формируем данные').first().json.name || 'Без имени',\n    custom_fields_values: [\n      ...( $('Формируем данные').first().json.phone\n        ? [{\n            field_code: 'PHONE',\n            values: [{\n              value: String($('Формируем данные').first().json.phone),\n              enum_code: 'WORK'\n            }]\n          }]\n        : [] ),\n      ...( $('Формируем данные').first().json.telegram_chat_id\n        ? [{\n            field_id: 2422165,\n            values: [{\n              value: String($('Формируем данные').first().json.telegram_chat_id)\n            }]\n          }]\n        : [] )\n    ]\n  }\n]) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        720
+      ],
+      "id": "0b588e68-3b7e-4b57-b608-2e0af34aad72",
+      "name": "Создаем контакт",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://irinaermolaeva76521.amocrm.ru/api/v4/leads/custom_fields",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "amocrmOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        624,
+        528
+      ],
+      "id": "4cd2c2f9-98d2-4369-9a8c-e4469b946bc9",
+      "name": "Получаем варианты курса",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json;\nconst contacts = raw._embedded?.contacts || raw.body?._embedded?.contacts || [];\n\nconst data = $('Формируем данные').first().json;\nconst chatId = String(data.telegram_chat_id || '');\n\nconst found = contacts.find(contact => {\n  const fields = contact.custom_fields_values || [];\n  const chatField = fields.find(f => Number(f.field_id) === 2422165);\n  return chatField?.values?.some(v => String(v.value) === chatId);\n});\n\nreturn [{\n  json: {\n    ...data,\n    contactFound: !!found,\n    contactId: found?.id || null,\n    contactName: found?.name || null,\n    contactsCount: contacts.length,\n    searchedChatId: chatId\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        368
+      ],
+      "id": "f247458d-5d37-42b8-bdf7-fb80058bd6f6",
+      "name": "Проверка chat_ID"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst raw = $input.first().json;\nconst deals = raw._embedded?.leads\n  || raw.body?._embedded?.leads\n  || [];\n\nconst data = $('Формируем данные').first().json;\n\n// Получаем ID контакта\nlet contactId = null;\n\ntry {\n  const chatCheck = $('Проверка chat_ID').first().json;\n  if (chatCheck?.contactId) {\n    contactId = Number(chatCheck.contactId);\n  }\n} catch (e) {}\n\nif (!contactId) {\n  try {\n    const phoneCheck = $('Проверка телефона').first().json;\n\n    if (phoneCheck?.contactId) {\n      contactId = Number(phoneCheck.contactId);\n    }\n  } catch (e) {}\n}\n\nif (!contactId) {\n  throw new Error('Не удалось определить ID контакта');\n}\n\n// Получаем ID поля курса из AmoCRM\nconst fields = $('Получаем варианты курса')\n  .first().json.body._embedded?.custom_fields || [];\n\nconst courseField = fields.find(f => f.name === 'Курс');\n\nif (!courseField) {\n  throw new Error('Поле Курс не найдено в AmoCRM');\n}\n\nconst course = String(data.course || '')\n  .trim().toLowerCase();\n\n// Находим сделки именно этого контакта\nconst contactDeals = deals.filter(deal => {\n  const contacts = deal._embedded?.contacts || [];\n\n  return contacts.some(\n    c => Number(c.id) === contactId\n  );\n});\n\n// Определяем ID варианта курса\nconst enumItem = (courseField.enums || []).find(\n  e => String(e.value).trim().toLowerCase() === course\n);\n\n// Проверяем совпадение курса\nconst found = contactDeals.find(deal => {\n  const values = deal.custom_fields_values || [];\n\n  const field = values.find(\n    f => Number(f.field_id) === Number(courseField.id)\n  );\n\n  return field?.values?.some(v =>\n    (enumItem && Number(v.enum_id) === Number(enumItem.id))\n    || String(v.value || '').trim().toLowerCase() === course\n  );\n});\n\nreturn [{\n  json: {\n    ...data,\n    contactId,\n    contactFound: true,\n    totalDeals: deals.length,\n    contactDealsCount: contactDeals.length,\n    dealFound: !!found,\n    existingDealId: found?.id || null,\n    existingDealName: found?.name || null\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1552,
+        416
+      ],
+      "id": "8ed13aa7-38b1-49a1-9aef-9538f82c6b63",
+      "name": "Проверяем курс"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "44f3cfc2-2337-48c3-b119-9235d18c5de3",
+              "leftValue": "={{ !!($('Формируем данные').item.json.telegram_chat_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        784,
+        528
+      ],
+      "id": "28236ffb-00b7-4fbe-a2b4-10e7bd0ea85b",
+      "name": "Откуда заявка?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "34eb8726-fb59-4bd7-9483-8d8e2095875f",
+              "leftValue": "={{ $json.contactFound === true }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1232,
+        560
+      ],
+      "id": "7dd39346-712f-45f1-9643-06d730403ebd",
+      "name": "Контакт найден?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ad1c99a8-5826-4881-8fd3-c404a2b039a0",
+              "leftValue": "={{ $json.dealFound }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1712,
+        416
+      ],
+      "id": "12b89ed9-73a6-4a8f-98a3-a5faaa561458",
+      "name": "Сделка есть?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const telegram = $('Заявка в Telegram').first().json;\nconst parsed = $input.first().json; // { course, isValid } из Code in JavaScript\n\nreturn [{\n  json: {\n    name: telegram.message?.from?.first_name || 'Без имени',\n    course: parsed.course || '',\n    telegram_chat_id: String(telegram.message?.chat?.id || '')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        272,
+        304
+      ],
+      "id": "4bc58d01-f750-4740-8dc8-2c8c63573c32",
+      "name": "Данные"
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": {
+          "__rl": true,
+          "value": "wslgxsyc",
+          "mode": "list",
+          "cachedResultName": "iermolaeva765",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc"
+        },
+        "projectId": {
+          "__rl": true,
+          "value": "ph1mt5cs2v1ljqe",
+          "mode": "list",
+          "cachedResultName": "CRM",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe"
+        },
+        "table": {
+          "__rl": true,
+          "value": "mh2r34gcj8s46nj",
+          "mode": "list",
+          "cachedResultName": "Lesson 4",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe/mh2r34gcj8s46nj"
+        },
+        "fieldsMapper": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Формируем данные').first().json.name }}",
+            "phone": "={{ $('Формируем данные').first().json.phone }}",
+            "chat_Id_Telegram": "={{ $('Формируем данные').first().json.telegram_chat_id }}",
+            "course": "={{ $('Формируем данные').first().json.course }}",
+            "date": "={{ $now}}",
+            "status": "дубль",
+            "link": "=https://irinaermolaeva76521.amocrm.ru/leads/detail/{{ $('Проверяем курс').first().json.existingDealId }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "chat_Id_Telegram",
+              "displayName": "chat_Id_Telegram",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "course",
+              "displayName": "course",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "type": "dateTime",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 4,
+      "position": [
+        1984,
+        400
+      ],
+      "id": "8970f8d3-baa9-4a17-a6b7-86f360a8416c",
+      "name": "Запись дубля",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "WNb9RtcZpwCb0GsB",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": {
+          "__rl": true,
+          "value": "wslgxsyc",
+          "mode": "list",
+          "cachedResultName": "iermolaeva765",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc"
+        },
+        "projectId": {
+          "__rl": true,
+          "value": "ph1mt5cs2v1ljqe",
+          "mode": "list",
+          "cachedResultName": "CRM",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe"
+        },
+        "table": {
+          "__rl": true,
+          "value": "mh2r34gcj8s46nj",
+          "mode": "list",
+          "cachedResultName": "Lesson 4",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe/mh2r34gcj8s46nj"
+        },
+        "fieldsMapper": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Формируем данные').first().json.name }}",
+            "phone": "={{ $('Формируем данные').first().json.phone }}",
+            "link": "=https://irinaermolaeva76521.amocrm.ru/leads/detail/{{ $('Создаем сделку').first().json.body._embedded.leads[0].id }}",
+            "chat_Id_Telegram": "={{ $('Формируем данные').first().json.telegram_chat_id }}",
+            "course": "={{ $('Формируем данные').first().json.course }}",
+            "date": "={{ $now}}",
+            "status": "новая"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "chat_Id_Telegram",
+              "displayName": "chat_Id_Telegram",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "course",
+              "displayName": "course",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "type": "dateTime",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 4,
+      "position": [
+        1984,
+        880
+      ],
+      "id": "7ac81ec0-7696-4a5b-a5f8-4b59decd5eaa",
+      "name": "Запись сделки",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "WNb9RtcZpwCb0GsB",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "34eb8726-fb59-4bd7-9483-8d8e2095875f",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        592,
+        96
+      ],
+      "id": "dd18bb7f-c1cf-4f29-8ac5-4eefc6d58014",
+      "name": "Курс доступен?"
+    },
+    {
+      "parameters": {
+        "chatId": "281234847",
+        "text": "={{ \n  (() => {\n    const telegram = $('Заявка в Telegram').first().json.message;\n    const result = $('Извлекаем Курс').first().json;\n\n    const outputText = result.output?.find(\n      x => x.type === 'message'\n    )?.content?.find(\n      x => x.type === 'output_text'\n    )?.text;\n\n    let course = '';\n\n    try {\n      course = JSON.parse(outputText || '{}').course || '';\n    } catch (e) {\n      course = '';\n    }\n\n    return [\n      '⚠️ НЕСТАНДАРТНОЕ ОБРАЩЕНИЕ',\n      '',\n      '👤 Имя: ' + (telegram.from?.first_name || 'Не указано'),\n      '💬 Telegram Chat ID: ' + telegram.chat?.id,\n      '',\n      '📩 Сообщение клиента:',\n      telegram.text || 'Текст не указан',\n      '',\n      '📚 Распознанный курс: ' + (course || 'Не определён'),\n      '',\n      '🔔 Требуется обработка менеджером.',\n      'Пожалуйста, свяжитесь с клиентом и уточните его запрос.'\n    ].join('\\n');\n  })()\n}}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        112
+      ],
+      "id": "deed9c1f-6383-41bf-a7cf-06bc03653a60",
+      "name": "Сообщение менеджеру",
+      "webhookId": "b28c47fd-9388-4043-9500-d007e1830aef",
+      "credentials": {
+        "telegramApi": {
+          "id": "vkkcASCAVqEkGu1s",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contacts",
+        "filter": {
+          "query": "={{ $('Формируем данные').item.json.telegram_chat_id }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-amocrm.amocrm",
+      "typeVersion": 1,
+      "position": [
+        928,
+        368
+      ],
+      "id": "02950581-5b93-48e7-86dd-990b502f99f1",
+      "name": "Поиск по чат ID",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Code node: \"Парсим курс\"\nconst res = $input.first().json;\n\nconst outputText = res.output\n  ?.find(x => x.type === 'message')\n  ?.content?.find(x => x.type === 'output_text')\n  ?.text;\n\nlet course = '';\ntry {\n  course = JSON.parse(outputText || '{}').course || '';\n} catch (e) {\n  course = '';\n}\n\ncourse = String(course).trim().toLowerCase();\n\nreturn [{\n  json: {\n    course,\n    isValid: ['математика', 'физика', 'химия', 'информатика'].includes(course)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        96
+      ],
+      "id": "4469a78a-4563-4df4-b01b-1f875121ec67",
+      "name": "Какой курс"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fields = $('Получаем варианты курса').first().json.body._embedded?.custom_fields || [];\nconst courseField = fields.find(f => f.name === 'Курс');\n\nif (!courseField) {\n  throw new Error('Поле \"Курс\" не найдено. Доступные: ' + fields.map(f => f.name).join(', '));\n}\n\nconst map = Object.fromEntries(\n  (courseField.enums || []).map(e => [String(e.value).toLowerCase(), e.id])\n);\n\nreturn [{\n  json: {\n    fieldId: courseField.id,\n    map\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        720
+      ],
+      "id": "40cff851-0f25-4013-8c6a-613528a038df",
+      "name": "Данные курсов"
+    },
+    {
+      "parameters": {
+        "url": "=https://irinaermolaeva76521.amocrm.ru/api/v4/leads",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "amocrmOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "filter[contacts][id]",
+              "value": "=(() => {\n  // Проверяем контакт по Telegram chat_ID\n  const chatCheck = $('Проверка chat_ID').first().json;\n\n  if (chatCheck?.contactId) {\n    return chatCheck.contactId;\n  }\n\n  // Проверяем контакт по телефону\n  const phoneCheck = $('Проверка телефона').first().json;\n\n  if (phoneCheck?.contactId) {\n    return phoneCheck.contactId;\n  }\n\n  throw new Error('Не удалось определить ID найденного контакта');\n})()"
+            },
+            {
+              "name": "limit",
+              "value": "250"
+            },
+            {
+              "name": "with",
+              "value": "contacts"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1392,
+        416
+      ],
+      "id": "f7805725-b261-4ce8-8479-e4c22c9b5301",
+      "name": "Получаем контакт",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "contacts",
+        "filter": {
+          "query": "={{ $('Формируем данные').item.json.phone }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-amocrm.amocrm",
+      "typeVersion": 1,
+      "position": [
+        928,
+        640
+      ],
+      "id": "77f4f004-8e29-466e-b368-d8b483956ab0",
+      "name": "Поиск телефона",
+      "credentials": {
+        "amocrmOAuth2Api": {
+          "id": "LhRBpPcdlX93BrrX",
+          "name": "AmoCRM account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "nocoDbApiToken",
+        "operation": "create",
+        "workspaceId": {
+          "__rl": true,
+          "value": "wslgxsyc",
+          "mode": "list",
+          "cachedResultName": "iermolaeva765",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc"
+        },
+        "projectId": {
+          "__rl": true,
+          "value": "ph1mt5cs2v1ljqe",
+          "mode": "list",
+          "cachedResultName": "CRM",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe"
+        },
+        "table": {
+          "__rl": true,
+          "value": "mh2r34gcj8s46nj",
+          "mode": "list",
+          "cachedResultName": "Lesson 4",
+          "cachedResultUrl": "https://app.nocodb.com//#/wslgxsyc/ph1mt5cs2v1ljqe/mh2r34gcj8s46nj"
+        },
+        "fieldsMapper": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Заявка в Telegram').first().json.message.from.first_name || 'Без имени' }}",
+            "phone": "=",
+            "chat_Id_Telegram": "={{ String($('Заявка в Telegram').first().json.message.chat.id) }}",
+            "course": "={{ $('Заявка в Telegram').first().json.message.text }}",
+            "date": "={{ $now}}",
+            "status": "нестандартный запрос",
+            "link": "="
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "chat_Id_Telegram",
+              "displayName": "chat_Id_Telegram",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "course",
+              "displayName": "course",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "date",
+              "displayName": "date",
+              "type": "dateTime",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "readOnly": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "type": "n8n-nodes-base.nocoDb",
+      "typeVersion": 4,
+      "position": [
+        992,
+        112
+      ],
+      "id": "bbd42ae5-91cc-4694-8847-137f040363dc",
+      "name": "Запись нестандартного обращения",
+      "credentials": {
+        "nocoDbApiToken": {
+          "id": "WNb9RtcZpwCb0GsB",
+          "name": "NocoDB Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "281234847",
+        "text": "={{\n  (() => {\n    const d = $('Формируем данные').first().json;\n\n    const contactInfo = [\n      d.phone ? '📞 Телефон: ' + d.phone : '',\n      Number(d.telegram_chat_id) > 0\n        ? '💬 Telegram Chat ID: ' + d.telegram_chat_id\n        : ''\n    ].filter(Boolean).join('\\n');\n\n    return [\n      '🔔 НОВАЯ ЗАЯВКА НА ОБУЧЕНИЕ!',\n      '',\n      '👤 Имя: ' + (d.name || 'Не указано'),\n      contactInfo,\n      '',\n      '📚 Курс: ' + (d.course || 'Не указан'),\n      '',\n      '🟢 Статус: Новая заявка',\n      '📌 CRM: Контакт и сделка созданы.',\n      '',\n      'Пожалуйста, свяжитесь с учеником!'\n    ].join('\\n');\n  })()\n}}\n",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1984,
+        672
+      ],
+      "id": "b80b5b03-b907-4d4d-bb6a-9fdd462e45b6",
+      "name": "Новая заявка менеджеру",
+      "webhookId": "b28c47fd-9388-4043-9500-d007e1830aef",
+      "credentials": {
+        "telegramApi": {
+          "id": "vkkcASCAVqEkGu1s",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Получаем результат поиска контактов в AmoCRM\nconst result = $input.first().json;\n\n// Получаем исходные данные заявки\nconst data = $('Формируем данные').first().json;\n\n// Нормализация телефона\nfunction normalizePhone(value) {\n  let phone = String(value || '').replace(/\\D/g, '');\n\n  if (phone.length === 10) {\n    phone = '7' + phone;\n  } else if (phone.length === 11 && phone.startsWith('8')) {\n    phone = '7' + phone.slice(1);\n  }\n\n  return phone;\n}\n\n// Телефон из заявки\nconst requestedPhone = normalizePhone(data.phone);\n\n// Получаем список найденных контактов\nconst contacts =\n  result._embedded?.contacts ||\n  result.body?._embedded?.contacts ||\n  [];\n\n// Ищем точное совпадение по полю PHONE\nlet matchedContact = null;\n\nif (requestedPhone) {\n  matchedContact = contacts.find(contact => {\n    const phoneField = (contact.custom_fields_values || [])\n      .find(field => field.field_code === 'PHONE');\n\n    if (!phoneField) return false;\n\n    return (phoneField.values || []).some(value => {\n      const existingPhone = normalizePhone(value.value);\n\n      return existingPhone === requestedPhone;\n    });\n  });\n}\n\n// Возвращаем результат проверки\nreturn [{\n  json: {\n    ...data,\n    contactFound: !!matchedContact,\n    contactId: matchedContact?.id || null,\n    requestedPhone,\n    matchedPhone: matchedContact\n      ? (matchedContact.custom_fields_values || [])\n          .find(field => field.field_code === 'PHONE')\n          ?.values?.map(v => v.value) || []\n      : []\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        640
+      ],
+      "id": "29099422-96ae-421d-ba9f-2157ffc67fab",
+      "name": "Проверка телефона"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Формируем данные",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Заявка с сайта": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Формируем данные": {
+      "main": [
+        [
+          {
+            "node": "Получаем варианты курса",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Заявка в Telegram": {
+      "main": [
+        [
+          {
+            "node": "Извлекаем Курс",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Извлекаем Курс": {
+      "main": [
+        [
+          {
+            "node": "Какой курс",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создаем контакт": {
+      "main": [
+        [
+          {
+            "node": "Данные курсов",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка chat_ID": {
+      "main": [
+        [
+          {
+            "node": "Контакт найден?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверяем курс": {
+      "main": [
+        [
+          {
+            "node": "Сделка есть?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Откуда заявка?": {
+      "main": [
+        [
+          {
+            "node": "Поиск по чат ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Поиск телефона",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Контакт найден?": {
+      "main": [
+        [
+          {
+            "node": "Получаем контакт",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Создаем контакт",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Данные": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сделка есть?": {
+      "main": [
+        [
+          {
+            "node": "Запись дубля",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Создаем сделку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Создаем сделку": {
+      "main": [
+        [
+          {
+            "node": "Новая заявка менеджеру",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Запись сделки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Курс доступен?": {
+      "main": [
+        [
+          {
+            "node": "Данные",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сообщение менеджеру",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сообщение менеджеру": {
+      "main": [
+        [
+          {
+            "node": "Запись нестандартного обращения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Поиск по чат ID": {
+      "main": [
+        [
+          {
+            "node": "Проверка chat_ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Получаем варианты курса": {
+      "main": [
+        [
+          {
+            "node": "Откуда заявка?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Какой курс": {
+      "main": [
+        [
+          {
+            "node": "Курс доступен?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Данные курсов": {
+      "main": [
+        [
+          {
+            "node": "Создаем сделку",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Получаем контакт": {
+      "main": [
+        [
+          {
+            "node": "Проверяем курс",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Поиск телефона": {
+      "main": [
+        [
+          {
+            "node": "Проверка телефона",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Новая заявка менеджеру": {
+      "main": [
+        []
+      ]
+    },
+    "Проверка телефона": {
+      "main": [
+        [
+          {
+            "node": "Контакт найден?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "96b15e4f-5ff0-42bf-9b20-d12e5e0fae51",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "60396950ecc1bc77424ed002cc842b39a4c3b3db4861c732765f413a88aea908"
+  },
+  "nodeGroups": [],
+  "id": "hhqfTmnhuOpq9OEU",
+  "tags": []
+}
